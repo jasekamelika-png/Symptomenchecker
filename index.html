@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Symptoomchecker</title>
+  <style>
+    :root { --primary:#1e40af; --bg:#f6f7fb; --card:#ffffff; --text:#111827; --muted:#6b7280; --danger:#b91c1c; }
+    body { margin:0; font-family: Arial, sans-serif; background:var(--bg); color:var(--text); }
+    header { background:var(--primary); color:white; padding:18px 16px; }
+    header h1 { margin:0; font-size:20px; }
+    header p { margin:6px 0 0; opacity:.9; font-size:13px; }
+    .wrap { max-width: 980px; margin: 16px auto; padding: 0 12px 28px; }
+    .grid { display:grid; grid-template-columns: 1fr; gap:12px; }
+    @media (min-width: 860px) { .grid { grid-template-columns: 1fr 1fr; } }
+
+    .card { background:var(--card); border-radius:12px; padding:14px; box-shadow: 0 1px 10px rgba(0,0,0,.06); }
+    .card h2 { margin:0 0 10px; font-size:16px; }
+    .sub { margin:0 0 12px; color:var(--muted); font-size:13px; line-height:1.4; }
+    .symptoms { display:grid; grid-template-columns: 1fr; gap:8px; }
+    @media (min-width: 520px) { .symptoms { grid-template-columns: 1fr 1fr; } }
+    label.cb { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid #e5e7eb; border-radius:10px; background:#fff; }
+    label.cb input { transform: scale(1.2); }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+    button {
+      border:0; padding:10px 12px; border-radius:10px; cursor:pointer;
+      font-weight:bold; font-size:14px;
+    }
+    .btn-primary { background:var(--primary); color:white; }
+    .btn-ghost { background:#eef2ff; color:#1e3a8a; }
+    .count { margin-left:auto; color:var(--muted); font-size:13px; align-self:center; }
+    .result { padding:12px; border-radius:10px; border:1px solid #e5e7eb; background:#fafafa; }
+    .pill { display:inline-block; padding:6px 10px; border-radius:999px; background:#eef2ff; color:#1e3a8a; font-size:13px; margin:6px 6px 0 0; }
+    .hint { color:var(--muted); font-size:13px; margin-top:8px; }
+    .warn {
+      margin-top:14px; padding:12px; border-radius:10px;
+      border:1px solid #fecaca; background:#fff1f2; color:var(--danger); font-size:13px; line-height:1.4;
+    }
+    .footnote { margin-top:10px; color:var(--muted); font-size:12px; line-height:1.4; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Symptoomchecker</h1>
+    <p>Selecteer je klachten en bekijk mogelijke aandoeningen (informatief).</p>
+  </header>
+
+  <div class="wrap">
+    <div class="grid">
+
+      <div class="card">
+        <h2>Overzicht van gebruikte symptomen</h2>
+        <p class="sub">
+          Kies één of meerdere symptomen. Niet alle symptomen hoeven in elke uitkomst te passen.
+          Meerdere aandoeningen kunnen tegelijk worden getoond.
+        </p>
+
+        <div class="symptoms" id="symptomList"></div>
+
+        <div class="actions">
+          <button class="btn-primary" type="button" onclick="checkSymptoms()">Controleer symptomen</button>
+          <button class="btn-ghost" type="button" onclick="clearAll()">Alles wissen</button>
+          <div class="count" id="countLabel">Geselecteerd: 0</div>
+        </div>
+
+        <div class="warn">
+          ⚠️ Deze symptoomchecker is uitsluitend informatief en geeft geen medische diagnose.
+          Raadpleeg bij aanhoudende of ernstige klachten altijd een arts.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Resultaat</h2>
+        <div class="result" id="resultBox">
+          <div id="resultText">Selecteer symptomen en klik op <b>Controleer symptomen</b>.</div>
+          <div id="resultPills"></div>
+          <div class="hint" id="resultHint"></div>
+        </div>
+
+        <div class="footnote">
+          Logica: in de meeste gevallen is <b>minstens 2 van de 3</b> symptomen genoeg om een indicatie te tonen.
+          Als je te weinig symptomen selecteert, krijg je een algemene melding.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // 1) Symptomenlijst (zoals jij opgaf)
+    const SYMPTOMS = [
+      "Koorts",
+      "Koude rillingen",
+      "Hoofdpijn",
+      "Duizeligheid",
+      "Hoesten",
+      "Droge hoest",
+      "Keelpijn",
+      "Niezen",
+      "Verstopte neus",
+      "Loopneus",
+      "Vermoeidheid",
+      "Spierpijn",
+      "Gewrichtspijn",
+      "Misselijkheid",
+      "Braken",
+      "Diarree",
+      "Buikpijn",
+      "Opgeblazen gevoel",
+      "Brandend maagzuur",
+      "Slecht slapen",
+      "Concentratieproblemen",
+      "Stressgevoel",
+      "Hartkloppingen",
+      "Lichte kortademigheid",
+      "Overmatig zweten"
+    ];
+
+    // 2) Regels voor aandoeningen
+    // threshold=2 betekent: bij 2 of meer matches -> toon aandoening
+    const RULES = [
+      { name: "Griep", symptoms: ["Koorts", "Spierpijn", "Vermoeidheid", "Hoofdpijn"], threshold: 2 },
+      { name: "Verkoudheid", symptoms: ["Niezen", "Verstopte neus", "Keelpijn", "Loopneus"], threshold: 2 },
+      { name: "Migraine", symptoms: ["Hoofdpijn", "Misselijkheid"], threshold: 2 },
+      { name: "Spanningshoofdpijn", symptoms: ["Hoofdpijn", "Stressgevoel", "Slecht slapen"], threshold: 2 },
+      { name: "Maag-darmklachten", symptoms: ["Buikpijn", "Misselijkheid", "Diarree"], threshold: 2 },
+      { name: "Voedselvergiftiging", symptoms: ["Braken", "Diarree", "Buikpijn"], threshold: 2 },
+      { name: "Stress of oververmoeidheid", symptoms: ["Vermoeidheid", "Concentratieproblemen", "Slecht slapen"], threshold: 2 },
+      { name: "Angst- of paniekklachten", symptoms: ["Hartkloppingen", "Duizeligheid", "Lichte kortademigheid"], threshold: 2 },
+      { name: "Brandend maagzuur / reflux", symptoms: ["Brandend maagzuur", "Misselijkheid", "Opgeblazen gevoel"], threshold: 2 },
+      { name: "Lichte luchtweginfectie", symptoms: ["Hoesten", "Keelpijn", "Vermoeidheid"], threshold: 2 }
+    ];
+
+    // UI render
+    const symptomListEl = document.getElementById("symptomList");
+    const countLabel = document.getElementById("countLabel");
+
+    function renderSymptoms() {
+      symptomListEl.innerHTML = "";
+      SYMPTOMS.forEach((s, i) => {
+        const id = "sym_" + i;
+        const label = document.createElement("label");
+        label.className = "cb";
+        label.innerHTML = `
+          <input type="checkbox" id="${id}" value="${s}">
+          <span>${s}</span>
+        `;
+        symptomListEl.appendChild(label);
+      });
+
+      // update counter on change
+      symptomListEl.addEventListener("change", updateCount);
+      updateCount();
+    }
+
+    function getSelectedSymptoms() {
+      const checked = symptomListEl.querySelectorAll('input[type="checkbox"]:checked');
+      return Array.from(checked).map(cb => cb.value);
+    }
+
+    function updateCount() {
+      const n = getSelectedSymptoms().length;
+      countLabel.textContent = "Geselecteerd: " + n;
+    }
+
+    function clearAll() {
+      symptomListEl.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+      updateCount();
+      setResult("Selecteer symptomen en klik op Controleer symptomen.", [], "");
+    }
+
+    function setResult(text, pills, hint) {
+      document.getElementById("resultText").innerHTML = text;
+      const pillsEl = document.getElementById("resultPills");
+      pillsEl.innerHTML = "";
+      pills.forEach(p => {
+        const span = document.createElement("span");
+        span.className = "pill";
+        span.textContent = p;
+        pillsEl.appendChild(span);
+      });
+      document.getElementById("resultHint").textContent = hint || "";
+    }
+
+    function checkSymptoms() {
+      const selected = getSelectedSymptoms();
+
+      if (selected.length < 2) {
+        setResult(
+          "Er zijn te weinig symptomen geselecteerd om een indicatie te geven.",
+          [],
+          "Selecteer minimaal 2 symptomen voor een beter resultaat."
+        );
+        return;
+      }
+
+      const found = [];
+
+      RULES.forEach(rule => {
+        const matches = rule.symptoms.filter(s => selected.includes(s)).length;
+        if (matches >= rule.threshold) {
+          found.push(rule.name);
+        }
+      });
+
+      if (found.length === 0) {
+        setResult(
+          "Geen duidelijke match gevonden op basis van de gekozen symptomen.",
+          [],
+          "Tip: probeer meer symptomen te selecteren die je echt ervaart."
+        );
+        return;
+      }
+
+      setResult(
+        "Mogelijke aandoeningen (informatief):",
+        found,
+        "Let op: dit is géén diagnose. Raadpleeg bij twijfel een arts."
+      );
+    }
+
+    renderSymptoms();
+  </script>
+</body>
+</html>
